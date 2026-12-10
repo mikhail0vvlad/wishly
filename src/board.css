@@ -79,7 +79,7 @@
 
 .wish-header__inner,
 .wish-header__actions,
-.wish-brand {
+.wish-board__brand {
   display: flex;
   align-items: center;
 }
@@ -94,7 +94,7 @@
   gap: 9px;
 }
 
-.wish-brand {
+.wish-board__brand {
   color: var(--wish-text);
   gap: 10px;
   font: 700 27px/1 Georgia, 'Times New Roman', serif;
@@ -102,7 +102,7 @@
   text-decoration: none;
 }
 
-.wish-brand__icon {
+.wish-board__brand-icon {
   display: grid;
   place-items: center;
   inline-size: 37px;
@@ -278,6 +278,11 @@
   font-size: 13px;
   font-weight: 650;
   padding: 4px 11px;
+}
+
+.wish-gifts__title .wish-gifts__demo-prices {
+  background: #efdeb6;
+  color: #3e301e;
 }
 
 .wish-filters {
@@ -504,8 +509,8 @@
   .wish-shell { width: calc(100% - 26px); }
   .wish-header__inner { min-height: 61px; gap: 7px; }
   .wish-header__actions { gap: 5px; }
-  .wish-brand { font-size: 24px; gap: 6px; }
-  .wish-brand__icon { inline-size: 33px; block-size: 33px; border-radius: 9px; }
+  .wish-board__brand { font-size: 24px; gap: 6px; }
+  .wish-board__brand-icon { inline-size: 33px; block-size: 33px; border-radius: 9px; }
   .wish-account { padding-inline: 8px; gap: 5px; }
   .wish-header .wish-button--icon,
   .wish-preview { width: 42px; padding-inline: 0; }

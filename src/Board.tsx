@@ -155,8 +155,8 @@ export function Board({
     <div className="wish-board">
       <header className="wish-header">
         <div className="wish-shell wish-header__inner">
-          <a className="wish-brand" href="#wish-main">
-            <span className="wish-brand__icon"><GiftIcon size={20} strokeWidth={1.8} aria-hidden="true" /></span>
+          <a className="wish-board__brand" href="#/">
+            <span className="wish-board__brand-icon"><GiftIcon size={20} strokeWidth={1.8} aria-hidden="true" /></span>
             Wishly
           </a>
           <div className="wish-header__actions">
@@ -212,6 +212,9 @@ export function Board({
             <div className="wish-gifts__title">
               <h2 id={giftsTitleId}>Подарки</h2>
               <span role="status">{giftCount(visibleGifts.length)}</span>
+              {demo && gifts.some((gift) => gift.price !== null) && (
+                <span className="wish-gifts__demo-prices">Демонстрационные цены</span>
+              )}
             </div>
             {owner && (
               <button type="button" className="wish-button wish-button--primary" onClick={onAdd} disabled={busy}>
