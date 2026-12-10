@@ -1,9 +1,8 @@
-import { useId, useLayoutEffect, useRef } from 'react'
-import type { FormEvent, ReactNode } from 'react'
-import type { Gift, GiftInput, ListInput, Priority, Reservation, Wishlist } from './model'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
+import type { ClipboardEvent, FormEvent, ReactNode } from 'react'
+import type { Gift, GiftInput, ListInput, Wishlist } from './model'
+import { lookupProduct } from './metadata'
 import './forms.css'
-
-const priorities: Record<Priority, string> = { high: 'Высокий', medium: 'Средний', low: 'Низкий' }
 
 export function httpUrl(value: string) {
   try {
@@ -104,6 +103,67 @@ export function GiftForm({ gift, busy, error, onCancel, onSave }: FormProps & {
   onSave: (input: GiftInput, image?: File) => void
 }) {
   const linksRef = useRef<HTMLTextAreaElement>(null)
+  const titleRef = useRef<HTMLInputElement>(null)
+  const priceRef = useRef<HTMLInputElement>(null)
+  const imageUrlRef = useRef<HTMLInputElement>(null)
+  const lookupRequest = useRef(0)
+  const [lookupStatus, setLookupStatus] = useState('')
+
+  async function fillFromLink(event: ClipboardEvent<HTMLTextAreaElement>) {
+    const pasted = event.clipboardData.getData('text').trim()
+    if (/[\r\n]/.test(pasted)) return
+    const url = httpUrl(pasted)
+    if (!url) return
+    const linksField = event.currentTarget
+    const { selectionStart, selectionEnd, value } = linksField
+    const before = value.slice(0, selectionStart)
+    const after = value.slice(selectionEnd)
+    const beforeLine = before.split('\n').at(-1)?.trim()
+    const afterLine = after.split('\n')[0].trim()
+    event.preventDefault()
+    linksField.setRangeText(
+      [beforeLine ? '\n' : '', pasted, afterLine ? '\n' : ''].join(''),
+      selectionStart,
+      selectionEnd,
+      'end',
+    )
+    linksField.setCustomValidity('')
+    const request = ++lookupRequest.current
+    setLookupStatus('Ищем данные по ссылке…')
+
+    try {
+      const product = await lookupProduct(url)
+      if (request !== lookupRequest.current || !linksField.isConnected) return
+      if (!linksField.value.split(/\r?\n/).some((link) => httpUrl(link.trim()) === url)) {
+        setLookupStatus('')
+        return
+      }
+
+      const title = titleRef.current
+      const price = priceRef.current
+      const imageUrl = imageUrlRef.current
+      const foundImage = product.image_url && httpUrl(product.image_url)
+      let filled = false
+      if (title && !title.value.trim() && product.title?.trim()) {
+        title.value = product.title.trim()
+        filled = true
+      }
+      if (price && !price.value && !price.validity.badInput &&
+          product.price !== undefined && Number.isFinite(product.price) && product.price >= 0) {
+        price.value = product.price.toFixed(2)
+        filled = true
+      }
+      if (imageUrl && !imageUrl.value.trim() && foundImage) {
+        imageUrl.value = foundImage
+        filled = true
+      }
+      setLookupStatus(filled ? 'Проверьте заполненные данные.' : 'Можно заполнить данные вручную.')
+    } catch {
+      if (request === lookupRequest.current && linksField.isConnected) {
+        setLookupStatus('Не удалось получить данные. Заполните их вручную.')
+      }
+    }
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -112,20 +172,15 @@ export function GiftForm({ gift, busy, error, onCancel, onSave }: FormProps & {
     const price = value('price')
     const links = value('links').split(/\r?\n/).map((link) => link.trim()).filter(Boolean)
     if (links.some((link) => !httpUrl(link))) {
-      linksRef.current?.setCustomValidity('Введите ссылки, начинающиеся с https:// или http://, по одной на строку.')
+      linksRef.current?.setCustomValidity('Введите ссылки с https:// или http://, по одной на строку.')
       linksRef.current?.reportValidity()
       return
     }
     const image = fields.get('image')
     onSave({
       title: value('title'),
-      description: value('description'),
       price: price === '' ? null : Number(price),
       image_url: value('image_url'),
-      category: value('category'),
-      priority: value('priority') as Priority,
-      size: value('size'),
-      color: value('color'),
       comments: value('comments'),
       links,
     }, image instanceof File && image.size > 0 ? image : undefined)
@@ -134,35 +189,29 @@ export function GiftForm({ gift, busy, error, onCancel, onSave }: FormProps & {
   return (
     <form className="wish-form" onSubmit={submit}>
       <fieldset disabled={busy}>
-        <label>Название<input name="title" defaultValue={gift?.title} required autoFocus /></label>
-        <label>Описание<textarea name="description" rows={3} defaultValue={gift?.description} /></label>
-        <div className="wish-field-row">
-          <label>Цена, ₽<input name="price" type="number" min="0" step="0.01" defaultValue={gift?.price ?? ''} /></label>
-          <label>
-            Приоритет
-            <select name="priority" defaultValue={gift?.priority ?? 'medium'}>
-              {Object.entries(priorities).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-            </select>
-          </label>
-        </div>
-        <label>Категория<input name="category" defaultValue={gift?.category} /></label>
-        <div className="wish-field-row">
-          <label>Размер<input name="size" defaultValue={gift?.size} /></label>
-          <label>Цвет<input name="color" defaultValue={gift?.color} /></label>
-        </div>
-        <label>Комментарий<textarea name="comments" rows={2} defaultValue={gift?.comments} /></label>
         <label>
-          Ссылки на магазины (по одной на строку)
+          Ссылки на магазины
           <textarea
             ref={linksRef}
             name="links"
-            rows={3}
+            rows={2}
+            inputMode="url"
             defaultValue={gift?.links.join('\n')}
-            onChange={(event) => event.currentTarget.setCustomValidity('')}
+            onChange={(event) => {
+              event.currentTarget.setCustomValidity('')
+              setLookupStatus('')
+            }}
+            onPaste={(event) => void fillFromLink(event)}
           />
         </label>
-        <label>Ссылка на изображение<input name="image_url" inputMode="url" defaultValue={gift?.image_url} /></label>
-        <label>Или загрузите изображение<input name="image" type="file" accept="image/jpeg,image/png,image/webp" /></label>
+        <p className="wish-form-hint" role="status">
+          {lookupStatus || 'Вставьте ссылку на товар для автозаполнения. Несколько ссылок можно указать по одной на строку.'}
+        </p>
+        <label>Название<input ref={titleRef} name="title" defaultValue={gift?.title} required /></label>
+        <label>Цена, ₽<input ref={priceRef} name="price" type="number" inputMode="decimal" min="0" step="0.01" defaultValue={gift?.price ?? ''} /></label>
+        <label>Комментарий <textarea name="comments" rows={2} defaultValue={gift?.comments} /></label>
+        <label>Фото<input name="image" type="file" accept="image/jpeg,image/png,image/webp" /></label>
+        <label>Или ссылка на фото<input ref={imageUrlRef} name="image_url" inputMode="url" defaultValue={gift?.image_url} /></label>
       </fieldset>
       <FormError message={error} />
       <div className="wish-actions">
@@ -170,69 +219,5 @@ export function GiftForm({ gift, busy, error, onCancel, onSave }: FormProps & {
         <button type="submit" className="wish-control wish-primary" disabled={busy}>{busy ? 'Сохраняем…' : 'Сохранить'}</button>
       </div>
     </form>
-  )
-}
-
-export function GiftDetails({
-  gift, owner, status, previewing, requiresLogin, busy, error, onEdit, onDelete, onReserve, onCancelReservation, onLogin,
-}: {
-  gift: Gift
-  owner: boolean
-  status: Reservation
-  previewing: boolean
-  requiresLogin: boolean
-  busy: boolean
-  error: string
-  onEdit: () => void
-  onDelete: () => void
-  onReserve: () => void
-  onCancelReservation: () => void
-  onLogin: () => void
-}) {
-  const details = [
-    ['Категория', gift.category],
-    ['Приоритет', priorities[gift.priority]],
-    ['Размер', gift.size],
-    ['Цвет', gift.color],
-  ].filter(([, value]) => value)
-  const links = gift.links.map(httpUrl).filter((link): link is string => Boolean(link))
-
-  return (
-    <div className="wish-gift-details">
-      {gift.image_url && <img className="wish-detail-image" src={gift.image_url} alt="" />}
-      {gift.price !== null && <p className="wish-price">{new Intl.NumberFormat('ru-RU', {
-        style: 'currency', currency: 'RUB', maximumFractionDigits: 2,
-      }).format(gift.price)}</p>}
-      {gift.description && <p>{gift.description}</p>}
-      <dl className="wish-details">
-        {details.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
-      </dl>
-      {gift.comments && <p><strong>Комментарий</strong><br />{gift.comments}</p>}
-      {links.length > 0 && (
-        <ul className="wish-shop-links" aria-label="Ссылки на магазины">
-          {links.map((link, index) => (
-            <li key={index}><a href={link} target="_blank" rel="noopener noreferrer">Купить на {new URL(link).hostname} ↗</a></li>
-          ))}
-        </ul>
-      )}
-      {!owner && !previewing && status !== 'available' && (
-        <p role="status">{status === 'mine' ? 'Вы забронировали этот подарок' : 'Подарок уже забронирован'}</p>
-      )}
-      <FormError message={error} />
-      <div className="wish-actions">
-        {owner && <>
-          <button type="button" className="wish-control wish-danger" disabled={busy} onClick={onDelete}>Удалить</button>
-          <button type="button" className="wish-control wish-primary" disabled={busy} onClick={onEdit}>Редактировать</button>
-        </>}
-        {!owner && !previewing && status === 'mine' && (
-          <button type="button" className="wish-control" disabled={busy} onClick={onCancelReservation}>Отменить бронь</button>
-        )}
-        {!owner && !previewing && status === 'available' && (
-          <button type="button" className="wish-control wish-primary" disabled={busy} onClick={requiresLogin ? onLogin : onReserve}>
-            {requiresLogin ? 'Войти для бронирования' : 'Забронировать'}
-          </button>
-        )}
-      </div>
-    </div>
   )
 }

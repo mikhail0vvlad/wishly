@@ -33,7 +33,7 @@ jobs:
           VITE_SUPABASE_URL: ${{ github.ref == 'refs/heads/main' && vars.VITE_SUPABASE_URL || '' }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ github.ref == 'refs/heads/main' && vars.VITE_SUPABASE_PUBLISHABLE_KEY || '' }}
         run: |
-          if [[ -n "$VITE_SUPABASE_URL" || -n "$VITE_SUPABASE_PUBLISHABLE_KEY" ]]; then
+          if [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
             : "${VITE_SUPABASE_URL:?Set the VITE_SUPABASE_URL repository variable}"
             : "${VITE_SUPABASE_PUBLISHABLE_KEY:?Set the VITE_SUPABASE_PUBLISHABLE_KEY repository variable}"
           fi

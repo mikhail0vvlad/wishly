@@ -6,18 +6,12 @@ export interface Wishlist {
   owner_id: string
   created_at: string
 }
-export type Priority = 'high' | 'medium' | 'low'
 export interface Gift {
   id: string
   wishlist_id: string
   title: string
-  description: string
   price: number | null
   image_url: string
-  category: string
-  priority: Priority
-  size: string
-  color: string
   comments: string
   links: string[]
   created_at: string
@@ -26,8 +20,13 @@ export type ListInput = Pick<Wishlist, 'title' | 'description' | 'is_public'>
 export type GiftInput = Omit<Gift, 'id' | 'wishlist_id' | 'created_at'>
 export type Reservation = 'available' | 'mine' | 'taken'
 export interface SessionInfo { id: string; name: string }
+export interface MyReservation {
+  gift_id: string
+  gift_title: string
+  wishlist_id: string | null
+  wishlist_title: string
+}
 export interface Store {
-  demo: boolean
   session(): Promise<SessionInfo | null>
   login(): Promise<void>
   logout(): Promise<void>
@@ -38,6 +37,7 @@ export interface Store {
   deleteList(id: string): Promise<void>
   saveGift(listId: string, input: GiftInput, id?: string): Promise<void>
   deleteGift(id: string): Promise<void>
+  myReservations(): Promise<MyReservation[]>
   reservations(listId: string): Promise<Record<string, Reservation>>
   reserve(giftId: string): Promise<void>
   cancel(giftId: string): Promise<void>

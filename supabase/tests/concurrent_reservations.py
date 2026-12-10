@@ -86,6 +86,10 @@ def main():
         assert status(GUEST_A) == "mine"
         assert status(GUEST_B) == "taken"
         assert status(OWNER) == ""
+        assert sql(f"select count(*) from wishly_private.reservations where gift_id = '{GIFT}'") == "1"
+        assert sql(as_user(GUEST_A, "select gift_id from public.my_reservations();")) == str(GIFT)
+        assert sql(as_user(GUEST_B, "select gift_id from public.my_reservations();")) == ""
+        assert sql(f"set local role anon; select status from public.reservation_status('{LIST}');") == "taken"
 
         sql(as_user(GUEST_A, f"select public.cancel_reservation('{GIFT}');"))
         make_private = as_user(OWNER, f"update public.wishlists set is_public = false where id = '{LIST}';")

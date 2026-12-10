@@ -1,516 +1,230 @@
 import { useEffect, useRef, useState } from 'react'
 import { Board } from './Board'
-import { Dialog, FormError, GiftDetails, GiftForm, httpUrl, ListForm } from './forms'
-import type { Gift, GiftInput, ListInput, Reservation, SessionInfo, Wishlist } from './model'
-import { demoGifts, demoList } from './seed'
-import { demoStore, store, uploadImage } from './store'
+import { Dialog, FormError, GiftForm, httpUrl, ListForm } from './forms'
+import { importWishlist } from './import'
+import type { Gift, MyReservation, Reservation, SessionInfo, Wishlist } from './model'
+import { store, uploadImage } from './store'
 
 const home = '#/'
-const account = '#/me'
-const publicDemoId = 'demo-2027'
-const publicDemo = '#/list/' + publicDemoId
+const booked = '#/reservations'
+const pendingKey = 'wishly:reserve-after-login'
+const listLink = (id: string) => '#/list/' + encodeURIComponent(id)
 
-function listIdFor(hash: string) {
-  if (!hash || hash === '#/' || hash === '#/list/' + publicDemoId) return demoList.id
-  const match = /^#\/list\/([^/]+)$/.exec(hash)
-  if (!match) return null
-  try {
-    const id = decodeURIComponent(match[1])
-    return id === publicDemoId ? demoList.id : id
-  } catch {
-    return null
-  }
-}
-
-function listHash(id: string) {
-  return '#/list/' + encodeURIComponent(id)
-}
-
-function initialTheme() {
-  try {
-    const value = window.localStorage.getItem('wishly-theme')
-    if (value === 'dark' || value === 'light') return value === 'dark'
-  } catch {
-    // The theme can still be changed for the current page.
-  }
-  return window.matchMedia('(prefers-color-scheme: dark)').matches
-}
-
-function errorMessage(error: unknown) {
-  if (error instanceof Error && error.message) return error.message
-  if (error && typeof error === 'object' && 'message' in error && typeof error.message === 'string') {
-    return error.message
-  }
-  return 'Не удалось выполнить действие. Попробуйте ещё раз.'
-}
-
-type LoadedList = {
-  list: Wishlist
-  gifts: Gift[]
-  statuses: Record<string, Reservation>
-  session: SessionInfo | null
-}
-
-type ListResult = { key: string } & (
-  | { kind: 'ready'; data: LoadedList }
-  | { kind: 'unavailable'; session: SessionInfo | null }
-  | { kind: 'error'; message: string }
-)
-
-type AccountResult =
-  | { kind: 'ready'; session: SessionInfo | null; lists: Wishlist[] }
-  | { kind: 'error'; message: string }
-
+type Screen =
+  | { kind: 'home'; lists: Wishlist[] }
+  | { kind: 'booked'; bookings: MyReservation[] }
+  | { kind: 'import'; token: string }
+  | { kind: 'list'; list: Wishlist; gifts: Gift[]; statuses: Record<string, Reservation> }
+  | { kind: 'unavailable' }
+type Page = Screen & { session: SessionInfo | null }
 type Overlay =
-  | { type: 'list'; list?: Wishlist }
-  | { type: 'gift'; id: string }
-  | { type: 'gift-form'; gift?: Gift }
-  | { type: 'delete-gift'; gift: Gift }
-  | { type: 'delete-list'; list: Wishlist }
-  | { type: 'share'; url: string | null }
+  | { kind: 'list'; list?: Wishlist }
+  | { kind: 'gift'; gift?: Gift }
+  | { kind: 'remove-gift'; gift: Gift }
+  | { kind: 'remove-list'; list: Wishlist }
+  | { kind: 'reserve'; gift: Gift }
+  | { kind: 'share'; url: string }
+
+function message(error: unknown) {
+  return error instanceof Error ? error.message : 'Не удалось выполнить действие. Попробуйте ещё раз.'
+}
+
+async function load(route: string): Promise<Page> {
+  const session = await store.session()
+  if (route === home || route === '#/me') return { kind: 'home', session, lists: session ? await store.mine() : [] }
+  if (route === booked) return { kind: 'booked', session, bookings: session ? await store.myReservations() : [] }
+  const token = /^#\/import\/([a-zA-Z0-9_-]+)$/.exec(route)?.[1]
+  if (token) return { kind: 'import', session, token }
+  const id = /^#\/list\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/i.exec(route)?.[1]
+  const list = id ? await store.getList(id) : null
+  if (!list) return { kind: 'unavailable', session }
+  const [gifts, statuses] = await Promise.all([
+    store.gifts(list.id),
+    list.owner_id === session?.id ? {} : store.reservations(list.id),
+  ])
+  return { kind: 'list', session, list, gifts, statuses }
+}
 
 export default function App() {
-  const [hash, setHash] = useState(() => window.location.hash || home)
-  const [background, setBackground] = useState(() => hash === account ? home : hash)
-  const [dark, setDark] = useState(initialTheme)
-  const [result, setResult] = useState<ListResult>()
-  const [profile, setProfile] = useState<AccountResult>()
-  const [demoCabinet, setDemoCabinet] = useState(store.demo)
-  const [version, setVersion] = useState(0)
-  const [previewId, setPreviewId] = useState<string>()
-  const [overlay, setOverlay] = useState<Overlay>()
-  const [busy, setBusy] = useState(false)
-  const [actionError, setActionError] = useState('')
-  const [notice, setNotice] = useState<{ message: string }>()
-  const running = useRef(false)
-  const heading = useRef<HTMLHeadingElement>(null)
-
-  const showingAccount = hash === account
-  const activeHash = showingAccount ? background : hash
-  const listId = listIdFor(activeHash)
-  const seed = listId === demoList.id
-  const demoOwner = seed && activeHash === home
-  const source = listId?.startsWith('demo-') ? demoStore : store
-  const accountSource = demoCabinet ? demoStore : store
-  const key = activeHash
-  const current = result?.key === key ? result : undefined
-  const data = current?.kind === 'ready' ? current.data : undefined
-  const previewing = Boolean(data && previewId === data.list.id && data.session?.id === data.list.owner_id)
-  const owner = Boolean(data && !previewing && (demoOwner || (!seed && data.session?.id === data.list.owner_id)))
-
+  const [route, setRoute] = useState(window.location.hash || home)
   useEffect(() => {
-    function routeChanged() {
-      const next = window.location.hash || home
-      setHash(next)
-      if (next === account) setProfile(undefined)
-      else {
-        setBackground(next)
-        setPreviewId(undefined)
-      }
-      setOverlay(undefined)
-      setActionError('')
-    }
-    window.addEventListener('hashchange', routeChanged)
-    routeChanged()
-    return () => window.removeEventListener('hashchange', routeChanged)
+    const changed = () => setRoute(window.location.hash || home)
+    window.addEventListener('hashchange', changed)
+    return () => window.removeEventListener('hashchange', changed)
   }, [])
+  return <ScreenView key={route} route={route} />
+}
+
+function ScreenView({ route }: { route: string }) {
+  const [page, setPage] = useState<Page>()
+  const [failure, setFailure] = useState('')
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [version, setVersion] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const [overlay, setOverlay] = useState<Overlay>()
+  const running = useRef(false)
+  const refresh = () => setVersion(v => v + 1)
 
   useEffect(() => {
-    if (!listId) return
-    const id = listId
     let active = true
-    async function load() {
-      try {
-        const session = await source.session()
-        const list = await source.getList(id)
-        if (!list && demoOwner) {
-          if (active) setResult({ key, kind: 'ready', data: { list: demoList, gifts: demoGifts, statuses: {}, session } })
-          return
-        }
-        if (!list || (!list.is_public && !demoOwner && (seed || session?.id !== list.owner_id))) {
-          if (active) setResult({ key, kind: 'unavailable', session })
-          return
-        }
-        const isOwner = session?.id === list.owner_id
-        const localGuest = source.demo && (seed || !isOwner || previewId === id)
-        const cloudGuest = !source.demo && session && !isOwner
-        const [gifts, statuses] = await Promise.all([
-          source.gifts(id),
-          list.is_public && !demoOwner && (localGuest || cloudGuest) ? source.reservations(id) : {},
-        ])
-        if (active) setResult({ key, kind: 'ready', data: { list, gifts, statuses, session } })
-      } catch (error) {
-        if (active) setResult({ key, kind: 'error', message: errorMessage(error) })
-      }
-    }
-    void load()
+    load(route).then(next => {
+      if (!active) return
+      setFailure('')
+      setPage(next)
+      if (next.kind !== 'list' || !next.session) return
+      const pending = sessionStorage.getItem(pendingKey)
+      if (!pending) return
+      sessionStorage.removeItem(pendingKey)
+      const gift = next.gifts.find(g => next.list.id + '/' + g.id === pending)
+      if (!gift || next.list.owner_id === next.session.id) return
+      if (next.statuses[gift.id] === 'available') setOverlay({ kind: 'reserve', gift })
+      else if (next.statuses[gift.id] === 'taken') setNotice('Этот подарок уже забронирован.')
+    }).catch(e => { if (active) setFailure(message(e)) })
     return () => { active = false }
-  }, [demoOwner, key, listId, previewId, seed, source, version])
+  }, [route, version])
 
+  const publicId = page?.kind === 'list' && page.session?.id !== page.list.owner_id ? page.list.id : undefined
   useEffect(() => {
-    if (!showingAccount) return
-    let active = true
-    async function load() {
-      try {
-        const session = await accountSource.session()
-        const lists = session ? await accountSource.mine() : []
-        if (active) setProfile({ kind: 'ready', session, lists })
-      } catch (error) {
-        if (active) setProfile({ kind: 'error', message: errorMessage(error) })
-      }
-    }
-    void load()
-    return () => { active = false }
-  }, [accountSource, showingAccount, version])
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-    try {
-      window.localStorage.setItem('wishly-theme', dark ? 'dark' : 'light')
-    } catch {
-      // The selected theme still applies until the next reload.
-    }
-  }, [dark])
+    if (!publicId) return
+    const update = () => { if (!document.hidden && !running.current) refresh() }
+    const timer = window.setInterval(update, 30000)
+    window.addEventListener('focus', update)
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', update) }
+  }, [publicId])
 
   useEffect(() => {
     if (!notice) return
-    const timeout = window.setTimeout(() => setNotice(undefined), 3500)
-    return () => window.clearTimeout(timeout)
+    const timer = window.setTimeout(() => setNotice(''), 3500)
+    return () => window.clearTimeout(timer)
   }, [notice])
 
-  useEffect(() => {
-    if (!showingAccount && (!listId || current?.kind === 'error' || current?.kind === 'unavailable')) {
-      heading.current?.focus()
-    }
-  }, [current?.kind, listId, showingAccount])
-
-  function navigate(next: string) {
-    window.location.hash = next
-  }
-
-  function show(next?: Overlay) {
-    setActionError('')
-    setOverlay(next)
-  }
-
-  function refresh() {
-    setVersion((previous) => previous + 1)
-  }
-
-  async function act(work: () => Promise<void>, success?: string) {
+  function show(next?: Overlay) { setError(''); setOverlay(next) }
+  async function act(work: () => Promise<void>) {
     if (running.current) return
     running.current = true
     setBusy(true)
-    setActionError('')
-    try {
-      await work()
-      if (success) setNotice({ message: success })
-    } catch (error) {
-      setActionError(errorMessage(error))
-    } finally {
-      running.current = false
-      setBusy(false)
-    }
+    setError('')
+    try { await work() }
+    catch (e) { setError(message(e)) }
+    finally { running.current = false; setBusy(false) }
   }
-
-  function login(adapter: typeof store) {
-    void act(async () => {
-      await adapter.login()
-      refresh()
-    }, adapter.demo ? 'Вы вошли в демо-аккаунт' : undefined)
-  }
-
-  function logout(adapter: typeof store) {
-    void act(async () => {
-      await adapter.logout()
-      setProfile(undefined)
-      setResult(undefined)
-      if (data && !seed && !data.list.is_public && adapter === source) {
-        setBackground(home)
-        if (!showingAccount) navigate(home)
-      }
-      refresh()
-    }, 'Вы вышли из аккаунта')
-  }
-
-  function saveList(input: ListInput, previous?: Wishlist) {
-    void act(async () => {
-      if (!input.title) throw new Error('Введите название списка.')
-      const adapter = previous ? source : accountSource
-      if (previous && demoOwner && !await demoStore.session()) await demoStore.login()
-      const saved = await adapter.saveList(input, previous?.id)
-      setOverlay(undefined)
-      if (!previous) navigate(listHash(saved.id))
-      refresh()
-    }, previous ? 'Список обновлён' : 'Список создан')
-  }
-
-  function removeList(list: Wishlist) {
-    void act(async () => {
-      await source.deleteList(list.id)
-      setOverlay(undefined)
-      navigate(home)
-      refresh()
-    }, 'Список удалён')
-  }
-
-  function saveGift(input: GiftInput, image?: File, previous?: Gift) {
-    if (!data) return
-    const id = data.list.id
-    void act(async () => {
-      if (!input.title) throw new Error('Введите название подарка.')
-      if (input.price !== null && (!Number.isFinite(input.price) || input.price < 0)) {
-        throw new Error('Введите корректную цену.')
-      }
-      if (!image && input.image_url && !httpUrl(input.image_url) && input.image_url !== previous?.image_url) {
-        throw new Error('Введите ссылку на изображение, начинающуюся с https:// или http://.')
-      }
-      if (demoOwner && !await demoStore.session()) await demoStore.login()
-      const image_url = image ? await uploadImage(image, id) : input.image_url
-      await source.saveGift(id, { ...input, image_url }, previous?.id)
-      setOverlay(undefined)
-      refresh()
-    }, previous ? 'Подарок обновлён' : 'Подарок добавлен')
-  }
-
-  function removeGift(gift: Gift) {
-    void act(async () => {
-      if (demoOwner && !await demoStore.session()) await demoStore.login()
-      await source.deleteGift(gift.id)
-      setOverlay(undefined)
-      refresh()
-    }, 'Подарок удалён')
-  }
-
-  function reserve(gift: Gift, cancel: boolean) {
+  const login = () => void act(store.login)
+  const close = () => { if (!running.current) show() }
+  function changeBooking(id: string, cancel: boolean) {
     void act(async () => {
       try {
-        if (cancel) await source.cancel(gift.id)
-        else await source.reserve(gift.id)
-      } catch (error) {
-        refresh()
-        throw error
-      }
-      const statuses = await source.reservations(gift.wishlist_id)
-      setResult((previous) => previous?.key === key && previous.kind === 'ready'
-        ? { ...previous, data: { ...previous.data, statuses } }
-        : previous)
-    }, cancel ? 'Бронь отменена' : 'Подарок забронирован')
+        if (cancel) await store.cancel(id)
+        else await store.reserve(id)
+        setNotice(cancel ? 'Бронирование отменено' : 'Подарок забронирован')
+      } finally { setOverlay(undefined); refresh() }
+    })
   }
-
-  function share() {
-    if (!data) return
+  function share(list: Wishlist) {
+    if (!list.is_public) { show({ kind: 'list', list }); setError('Откройте доступ по ссылке, чтобы поделиться списком.'); return }
     const url = new URL(window.location.pathname, window.location.origin)
-    url.hash = seed ? publicDemo : listHash(data.list.id)
-    show({ type: 'share', url: !seed && source.demo ? null : url.href })
+    url.hash = listLink(list.id)
+    void act(async () => {
+      try { await navigator.clipboard.writeText(url.href); setNotice('Ссылка скопирована') }
+      catch { show({ kind: 'share', url: url.href }) }
+    })
   }
+  const loginButton = <button className="wish-control wish-primary" disabled={busy} onClick={login}>Войти через Яндекс ID</button>
+  const currentList = page?.kind === 'list' ? page.list : undefined
+  const owner = Boolean(currentList && page?.session?.id === currentList.owner_id)
 
-  const closeOverlay = () => { if (!running.current) show() }
-  const closeAccount = () => { if (!running.current) navigate(background) }
-  const detailsGift = overlay?.type === 'gift' ? data?.gifts.find((gift) => gift.id === overlay.id) : undefined
-
-  return (
-    <div className="wish-app" data-theme={dark ? 'dark' : 'light'}>
-      {previewing && data && (
-        <div className="wish-preview-bar">
-          <span>{data.list.is_public ? 'Предпросмотр для гостей' : 'Гости не могут открыть закрытый список.'}</span>
-          <button type="button" className="wish-control" onClick={() => { show(); setPreviewId(undefined) }}>
-            Вернуться к списку
-          </button>
-        </div>
-      )}
-      {data && (!previewing || data.list.is_public) && (
-        <Board
-          key={activeHash}
-          list={data.list}
-          gifts={data.gifts}
-          statuses={data.statuses}
-          owner={owner}
-          demo={source.demo}
-          dark={dark}
-          busy={busy}
-          onTheme={() => setDark(!dark)}
-          onAccount={() => navigate(account)}
-          onShare={share}
-          onAdd={() => show({ type: 'gift-form' })}
-          onEditList={() => show({ type: 'list', list: data.list })}
-          onGift={(gift) => show({ type: 'gift', id: gift.id })}
-          onPreview={() => demoOwner ? navigate(publicDemo) : setPreviewId(data.list.id)}
-        />
-      )}
-      {!data && (
-        <main className="wish-page-state" aria-busy={Boolean(listId && !current)}>
-          <div className="wish-page-nav">
-            <a href={home} className="wish-brand">Wishly</a>
-            <a href={account} onClick={(event) => { event.preventDefault(); navigate(account) }}>Мои списки</a>
+  return <div className="wish-app">
+    {page?.kind === 'list' && !failure ? <Board list={page.list} gifts={page.gifts} statuses={page.statuses}
+      owner={owner} busy={busy} onAccount={() => { window.location.hash = home }}
+      onShare={() => share(page.list)} onAdd={() => show({ kind: 'gift' })}
+      onEditList={() => show({ kind: 'list', list: page.list })}
+      onEdit={gift => show({ kind: 'gift', gift })} onDelete={gift => show({ kind: 'remove-gift', gift })}
+      onReserve={gift => page.session ? changeBooking(gift.id, false) : show({ kind: 'reserve', gift })}
+      onCancelReservation={gift => changeBooking(gift.id, true)} />
+      : <main className="wish-page-state">
+        <nav className="wish-page-nav" aria-label="Навигация">
+          <a className="wish-brand" href={home}>Wishly</a>
+          <div className="wish-nav-links">
+            {page?.kind !== 'home' && <a href={home}>Мои списки</a>}
+            {page?.session && page.kind !== 'booked' && <a href={booked}>Мои бронирования</a>}
+            {page?.session && <button className="wish-control" disabled={busy} onClick={() => void act(async () => {
+              await store.logout(); setPage(undefined); window.location.hash = home; refresh()
+            })}>Выйти</button>}
           </div>
-          <div className="wish-page-message">
-            {!listId || current?.kind === 'unavailable' ? (
-              <>
-                <h1 ref={heading} tabIndex={-1}>Список недоступен</h1>
-                <p>Проверьте ссылку или войдите в аккаунт, которому принадлежит список.</p>
-                {current?.kind === 'unavailable' && !current.session && !seed && (
-                  <button className="wish-control wish-primary" disabled={busy} onClick={() => login(source)}>
-                    {source.demo ? 'Войти в демо' : 'Войти через Яндекс ID'}
-                  </button>
-                )}
-                <FormError message={actionError} />
-                <p><a href={home}>Открыть демо-список</a></p>
-              </>
-            ) : current?.kind === 'error' ? (
-              <>
-                <h1 ref={heading} tabIndex={-1}>Не удалось загрузить список</h1>
-                <FormError message={current.message} />
-                <button className="wish-control wish-primary" onClick={refresh}>Повторить</button>
-              </>
-            ) : <p role="status">Загружаем список…</p>}
-          </div>
-          {listId && !current && (
-            <div className="wish-skeleton" aria-hidden="true">
-              <div className="wish-skeleton-hero" />
-              <div className="wish-skeleton-row"><div /><div /><div /></div>
-            </div>
-          )}
-        </main>
-      )}
-      {showingAccount && (
-        <Dialog title="Мои списки" sidebar onClose={closeAccount}>
-          {!store.demo && (
-            <div className="wish-account-modes" role="group" aria-label="Режим кабинета">
-              <button type="button" className="wish-control" aria-pressed={!demoCabinet} disabled={busy}
-                onClick={() => { if (demoCabinet) { setProfile(undefined); setDemoCabinet(false) } }}>Wishly</button>
-              <button type="button" className="wish-control" aria-pressed={demoCabinet} disabled={busy}
-                onClick={() => { if (!demoCabinet) { setProfile(undefined); setDemoCabinet(true) } }}>Демо-кабинет</button>
-            </div>
-          )}
-          {!profile && <p role="status">Загружаем кабинет…</p>}
-          {profile?.kind === 'error' && (
-            <>
-              <FormError message={profile.message} />
-              <button className="wish-control" onClick={() => { setProfile(undefined); refresh() }}>Повторить</button>
-            </>
-          )}
-          {profile?.kind === 'ready' && (
-            <>
-              {profile.session ? (
-                <>
-                  <div className="wish-account-row">
-                    <p>{profile.session.name}<br /><small>{accountSource.demo ? 'Локальный демо-аккаунт' : 'Аккаунт Wishly'}</small></p>
-                    <button className="wish-control" disabled={busy} onClick={() => logout(accountSource)}>Выйти</button>
-                  </div>
-                  <button className="wish-control wish-primary" disabled={busy} onClick={() => show({ type: 'list' })}>Создать список</button>
-                  {profile.lists.some((list) => list.id !== demoList.id) ? (
-                    <ul className="wish-account-lists">
-                      {profile.lists.filter((list) => list.id !== demoList.id).map((list) => (
-                        <li key={list.id}><a href={listHash(list.id)}>{list.title}</a><small>{list.is_public ? 'По ссылке' : 'Закрытый'}</small></li>
-                      ))}
-                    </ul>
-                  ) : <p>У вас пока нет списков.</p>}
-                </>
-              ) : (
-                <>
-                  <p>{accountSource.demo ? 'Войдите, чтобы создавать списки в этом браузере.' : 'Войдите, чтобы создавать списки и бронировать подарки.'}</p>
-                  <button className="wish-control wish-primary" disabled={busy} onClick={() => login(accountSource)}>
-                    {accountSource.demo ? 'Войти в демо' : 'Войти через Яндекс ID'}
-                  </button>
-                </>
-              )}
-              <section className="wish-demo-panel" aria-label="Демонстрационный режим">
-                <strong>Демо-режим</strong>
-                <a href={home}>Открыть демо-список</a>
-                <a href={publicDemo}>Посмотреть как гость</a>
-              </section>
-            </>
-          )}
-          {!overlay && <FormError message={actionError} />}
-          {busy && !overlay && <p role="status">Выполняем действие…</p>}
-        </Dialog>
-      )}
-      {overlay?.type === 'list' && (
-        <Dialog title={overlay.list ? 'Редактировать список' : 'Новый список'} onClose={closeOverlay}>
-          <ListForm list={overlay.list} busy={busy} error={actionError} onCancel={closeOverlay}
-            onSave={(input) => saveList(input, overlay.list)} />
-          {overlay.list && !seed && (
-            <button type="button" className="wish-control wish-danger wish-delete-list" disabled={busy}
-              onClick={() => overlay.list && show({ type: 'delete-list', list: overlay.list })}>Удалить список</button>
-          )}
-        </Dialog>
-      )}
-      {overlay?.type === 'gift-form' && (
-        <Dialog title={overlay.gift ? 'Редактировать подарок' : 'Добавить подарок'} onClose={closeOverlay}>
-          <GiftForm gift={overlay.gift} busy={busy} error={actionError} onCancel={closeOverlay}
-            onSave={(input, image) => saveGift(input, image, overlay.gift)} />
-        </Dialog>
-      )}
-      {detailsGift && data && (
-        <Dialog title={detailsGift.title} onClose={closeOverlay}>
-          <GiftDetails
-            gift={detailsGift}
-            owner={owner}
-            status={data.statuses[detailsGift.id] ?? 'available'}
-            previewing={previewing && !source.demo}
-            requiresLogin={!source.demo && !data.session}
-            busy={busy}
-            error={actionError}
-            onEdit={() => show({ type: 'gift-form', gift: detailsGift })}
-            onDelete={() => show({ type: 'delete-gift', gift: detailsGift })}
-            onReserve={() => reserve(detailsGift, false)}
-            onCancelReservation={() => reserve(detailsGift, true)}
-            onLogin={() => login(source)}
-          />
-        </Dialog>
-      )}
-      {(overlay?.type === 'delete-gift' || overlay?.type === 'delete-list') && (
-        <Dialog title={overlay.type === 'delete-gift' ? 'Удалить подарок?' : 'Удалить список?'} onClose={closeOverlay}>
-          <p>«{overlay.type === 'delete-gift' ? overlay.gift.title : overlay.list.title}» будет удалён.</p>
-          <FormError message={actionError} />
-          <div className="wish-actions">
-            <button type="button" className="wish-control" onClick={closeOverlay} disabled={busy} autoFocus>Отмена</button>
-            <button type="button" className="wish-control wish-danger" disabled={busy}
-              onClick={() => overlay.type === 'delete-gift' ? removeGift(overlay.gift) : removeList(overlay.list)}>
-              {busy ? 'Удаляем…' : 'Удалить'}
-            </button>
-          </div>
-        </Dialog>
-      )}
-      {overlay?.type === 'share' && (
-        <Dialog title="Поделиться списком" onClose={closeOverlay}>
-          {data && !data.list.is_public && !seed && <p>Список закрыт. Чтобы гости открыли его по ссылке, измените доступ в настройках списка.</p>}
-          {source.demo && (seed
-            ? <p>Изменения и брони сохраняются в этом браузере. В другом браузере по ссылке откроется исходный демо-список.</p>
-            : <p>Этот демо-список доступен только в браузере, где вы его создали.</p>)}
-          {overlay.url && <ShareLink url={overlay.url} busy={busy} error={actionError} onCopy={(url) => void act(async () => {
-            try {
-              await navigator.clipboard.writeText(url)
-            } catch {
-              throw new Error('Выделите ссылку и скопируйте её вручную.')
-            }
-            setOverlay(undefined)
-          }, 'Ссылка скопирована')} />}
-        </Dialog>
-      )}
-      <div role="status" className={notice ? 'wish-toast' : 'wish-live'}>{notice?.message}</div>
-    </div>
-  )
-}
-
-function ShareLink({ url, busy, error, onCopy }: {
-  url: string
-  busy: boolean
-  error: string
-  onCopy: (url: string) => void
-}) {
-  return (
-    <>
-      <div className="wish-form">
-        <label>Ссылка на список<input readOnly value={url} onFocus={(event) => event.currentTarget.select()} /></label>
-      </div>
+        </nav>
+        <section className="wish-page-message">
+          {failure ? <><h1>Не удалось открыть страницу</h1><FormError message={failure} />
+            <button className="wish-control" onClick={refresh}>Повторить</button>{!page?.session && loginButton}</>
+          : !page ? <p role="status">Загружаем…</p>
+          : page.kind === 'home' ? <>
+            <h1>Мои списки</h1>
+            {!page.lists.length && <p>{page.session ? 'Здесь появится ваш первый вишлист.' : 'Соберите подарки в вишлист и поделитесь им с друзьями.'}</p>}
+            {page.session ? <button className="wish-control wish-primary" disabled={busy} onClick={() => show({ kind: 'list' })}>Создать список</button> : loginButton}
+            {page.lists.length > 0 && <ul className="wish-account-lists">{page.lists.map(list =>
+              <li key={list.id}><a href={listLink(list.id)}>{list.title}</a></li>)}</ul>}
+          </> : page.kind === 'booked' ? <>
+            <h1>Мои бронирования</h1>
+            {!page.session ? loginButton : page.bookings.length ? <ul className="wish-account-lists">{page.bookings.map(b =>
+              <li key={b.gift_id}><div><strong>{b.gift_title}</strong><br/>{b.wishlist_id ? <a href={listLink(b.wishlist_id)}>{b.wishlist_title}</a> : <small>{b.wishlist_title}</small>}</div>
+                <button className="wish-control" disabled={busy} onClick={() => changeBooking(b.gift_id, true)}>Отменить бронирование</button></li>)}</ul>
+              : <p>Пока нет забронированных подарков.</p>}
+          </> : page.kind === 'import' ? <>
+            <h1>🎄 Мой вишлист на Новый год 2027</h1>
+            <p>Список будет доступен по ссылке.</p>
+            <p>{page.session ? 'Добавить шесть подарков в аккаунт «' + page.session.name + '»?' : 'Войдите в свой аккаунт, чтобы добавить шесть подарков.'}</p>
+            {page.session ? <button className="wish-control wish-primary" disabled={busy} onClick={() => void act(async () => {
+              const id = await importWishlist(page.token)
+              window.location.replace(listLink(id))
+            })}>Добавить в мои списки</button> : loginButton}
+          </> : <><h1>Список недоступен</h1><p>Проверьте ссылку или войдите в аккаунт владельца.</p>{!page.session && loginButton}</>}
+        </section>
+      </main>}
+    {!overlay && <FormError message={error} />}
+    {overlay?.kind === 'reserve' && <Dialog title={overlay.gift.title} onClose={close}>
+      <p>{page?.session ? 'Забронировать этот подарок?' : 'Войдите, чтобы забронировать подарок.'}</p>
       <FormError message={error} />
-      <div className="wish-actions">
-        <button type="button" className="wish-control wish-primary" disabled={busy} onClick={() => onCopy(url)}>
-          Скопировать ссылку
-        </button>
-      </div>
-    </>
-  )
+      <button className="wish-control wish-primary" disabled={busy} onClick={() => {
+        if (page?.session) { changeBooking(overlay.gift.id, false); return }
+        void act(async () => {
+          sessionStorage.setItem(pendingKey, overlay.gift.wishlist_id + '/' + overlay.gift.id)
+          try { await store.login() }
+          catch (e) { sessionStorage.removeItem(pendingKey); throw e }
+        })
+      }}>{page?.session ? 'Забронировать' : 'Войти через Яндекс ID'}</button>
+    </Dialog>}
+    {overlay?.kind === 'list' && <Dialog title={overlay.list ? 'Редактировать список' : 'Новый список'} onClose={close}>
+      <ListForm list={overlay.list} busy={busy} error={error} onCancel={close} onSave={input => void act(async () => {
+        if (!input.title.trim()) throw new Error('Введите название списка.')
+        const saved = await store.saveList(input, overlay.list?.id)
+        show(); window.location.hash = listLink(saved.id); refresh()
+      })} />
+      {overlay.list && <button className="wish-control wish-danger" disabled={busy} onClick={() => show({ kind: 'remove-list', list: overlay.list! })}>Удалить список</button>}
+    </Dialog>}
+    {overlay?.kind === 'gift' && currentList && owner && <Dialog title={overlay.gift ? 'Редактировать подарок' : 'Добавить подарок'} onClose={close}>
+      <GiftForm gift={overlay.gift} busy={busy} error={error} onCancel={close} onSave={(input, image) => void act(async () => {
+        if (!input.title.trim()) throw new Error('Введите название подарка.')
+        if (input.price !== null && (!Number.isFinite(input.price) || input.price < 0)) throw new Error('Введите корректную цену.')
+        if (!image && input.image_url && !httpUrl(input.image_url) && input.image_url !== overlay.gift?.image_url) {
+          throw new Error('Введите ссылку на фото или выберите файл.')
+        }
+        const image_url = image ? await uploadImage(image, currentList.id) : input.image_url
+        await store.saveGift(currentList.id, { ...input, image_url }, overlay.gift?.id)
+        show(); refresh()
+      })} />
+    </Dialog>}
+    {(overlay?.kind === 'remove-gift' || overlay?.kind === 'remove-list') && <Dialog title={overlay.kind === 'remove-gift' ? 'Удалить подарок?' : 'Удалить список?'} onClose={close}>
+      <p>{overlay.kind === 'remove-gift' ? overlay.gift.title : overlay.list.title}</p>
+      <FormError message={error} />
+      <div className="wish-actions"><button className="wish-control" disabled={busy} onClick={close}>Отмена</button>
+        <button className="wish-control wish-danger" disabled={busy} onClick={() => void act(async () => {
+          if (overlay.kind === 'remove-gift') await store.deleteGift(overlay.gift.id)
+          else { await store.deleteList(overlay.list.id); window.location.hash = home }
+          show(); refresh()
+        })}>Удалить</button></div>
+    </Dialog>}
+    {overlay?.kind === 'share' && <Dialog title="Ссылка на список" onClose={close}>
+      <label>Скопируйте ссылку<input readOnly value={overlay.url} autoFocus onFocus={e => e.currentTarget.select()} /></label>
+    </Dialog>}
+    <div role="status" className={notice ? 'wish-toast' : 'wish-live'}>{notice}</div>
+  </div>
 }

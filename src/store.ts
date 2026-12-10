@@ -1,8 +1,6 @@
 import { client, login, logout, session } from './auth'
-import { demoStore } from './demo'
-import type { Gift, Reservation, Store, Wishlist } from './model'
+import type { Gift, MyReservation, Reservation, Store, Wishlist } from './model'
 
-export { demoStore }
 const bucket = 'gift-images'
 const reference = 'storage:'
 const storageRefs = new Map<string, string>()
@@ -37,21 +35,12 @@ export async function uploadImage(file: File, listId: string): Promise<string> {
   const extension = extensions[file.type]
   if (!extension) throw new Error('Выберите файл JPEG, PNG или WebP.')
   if (!file.size || file.size > 5 * 1024 * 1024) throw new Error('Изображение должно быть размером до 5 МБ.')
-  if (!client || listId.startsWith('demo-')) {
-    if (file.size > 1024 * 1024) throw new Error('Для демо выберите изображение до 1 МБ.')
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader()
-      reader.onload = () => resolve(String(reader.result))
-      reader.onerror = () => reject(new Error('Не удалось прочитать изображение.'))
-      reader.readAsDataURL(file)
-    })
-  }
   const path = listId + '/' + crypto.randomUUID() + '.' + extension
-  unwrap(await client.storage.from(bucket).upload(path, file, { contentType: file.type, upsert: false }))
+  unwrap(await database().storage.from(bucket).upload(path, file, { contentType: file.type, upsert: false }))
   return reference + path
 }
-const cloudStore: Store = {
-  demo: false, session, login, logout,
+export const store: Store = {
+  session, login, logout,
   async mine() {
     const user = await session()
     if (!user) return []
@@ -61,7 +50,7 @@ const cloudStore: Store = {
     return unwrap(await database().from('wishlists').select('*').eq('id', id).maybeSingle()) as Wishlist | null
   },
   async gifts(id) {
-    const rows = unwrap(await database().from('gifts').select('*').eq('wishlist_id', id).order('created_at', { ascending: false }))
+    const rows = unwrap(await database().from('gifts').select('id,wishlist_id,title,comments,price,image_url,links,created_at').eq('wishlist_id', id).order('created_at').order('id'))
     return resolveImages((rows ?? []) as Gift[])
   },
   async saveList(input, id) {
@@ -81,6 +70,9 @@ const cloudStore: Store = {
     unwrap(await query.select('id').single())
   },
   async deleteGift(id) { unwrap(await database().from('gifts').delete().eq('id', id).select('id').single()) },
+  async myReservations() {
+    return (unwrap(await database().rpc('my_reservations')) ?? []) as MyReservation[]
+  },
   async reservations(listId) {
     const result = unwrap(await database().rpc('reservation_status', { p_list_id: listId })) as { gift_id: string; status: Reservation }[] | null
     return Object.fromEntries((result ?? []).map(row => [row.gift_id, row.status]))
@@ -88,4 +80,3 @@ const cloudStore: Store = {
   async reserve(id) { unwrap(await database().rpc('reserve_gift', { p_gift_id: id })) },
   async cancel(id) { unwrap(await database().rpc('cancel_reservation', { p_gift_id: id })) },
 }
-export const store = client ? cloudStore : demoStore
