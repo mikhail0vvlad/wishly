@@ -1,3 +1,5 @@
+body { margin: 0; background: var(--wish-bg); }
+
 :root {
   --wish-bg: #f5f4ed;
   --wish-surface: #fffef9;
@@ -35,7 +37,7 @@
   background: var(--wish-bg);
   color: var(--wish-text);
   min-height: 100vh;
-  font: 400 15px/1.5 system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  font: 400 15px/1.5 'Inter Variable', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
 .wish-board *,
@@ -97,7 +99,7 @@
 .wish-board__brand {
   color: var(--wish-text);
   gap: 10px;
-  font: 700 27px/1 Georgia, 'Times New Roman', serif;
+  font: 700 27px/1 'PT Serif', Georgia, serif;
   letter-spacing: -.055em;
   text-decoration: none;
 }
@@ -206,7 +208,7 @@
 .wish-hero h1 {
   margin-block: 17px 12px;
   color: inherit;
-  font: 400 clamp(50px, 6.1vw, 90px)/.99 Georgia, 'Times New Roman', serif;
+  font: 400 clamp(50px, 6.1vw, 90px)/.99 'PT Serif', Georgia, serif;
   letter-spacing: -.075em;
   overflow-wrap: anywhere;
   text-wrap: balance;
@@ -267,7 +269,7 @@
 .wish-gifts__title { gap: 12px; }
 
 .wish-gifts__title h2 {
-  font: 400 clamp(35px, 3.8vw, 55px)/1 Georgia, 'Times New Roman', serif;
+  font: 400 clamp(35px, 3.8vw, 55px)/1 'PT Serif', Georgia, serif;
   letter-spacing: -.062em;
 }
 
@@ -492,7 +494,7 @@
 
 .wish-empty h3 {
   color: var(--wish-text);
-  font: 400 26px/1.12 Georgia, 'Times New Roman', serif;
+  font: 400 26px/1.12 'PT Serif', Georgia, serif;
 }
 
 @media (max-width: 1100px) {
@@ -526,7 +528,7 @@
   .wish-main { padding-block: 13px 36px; }
   .wish-hero {
     align-items: flex-end;
-    min-height: 424px;
+    min-height: 360px;
     padding: 20px;
     border-radius: 18px;
   }
@@ -541,7 +543,9 @@
     gap: 7px;
     margin-bottom: 13px;
   }
-  .wish-filter:last-child { width: 100%; justify-self: start; }
+  .wish-filter svg:first-child { display: none; }
+  .wish-filter select { padding-inline-start: 10px; }
+  .wish-filter:last-child { grid-column: 1 / -1; width: 100%; justify-self: start; }
   .wish-grid { gap: 9px; }
   .wish-card__body { padding: 10px 9px 9px; }
   .wish-card__reserved { inset: 7px auto auto 6px; font-size: 10px; padding: 4px 5px; }
@@ -551,9 +555,8 @@
 }
 
 @media (max-width: 370px) {
-  .wish-filter svg:first-child { display: none; }
-  .wish-filter select { padding-inline-start: 10px; font-size: 13px; }
-  .wish-filter:last-child { grid-column: 1 / -1; width: min(100%, 190px); }
+  .wish-filters { grid-template-columns: minmax(0, 1fr); }
+  .wish-filter select { font-size: 14px; }
   .wish-gifts__heading { column-gap: 9px; }
   .wish-gifts__title { gap: 5px; }
   .wish-gifts__title h2 { font-size: 31px; }

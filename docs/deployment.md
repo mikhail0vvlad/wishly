@@ -23,7 +23,7 @@
 ## Вход через Яндекс ID
 
 1. Создайте веб-приложение в [Яндекс OAuth](https://oauth.yandex.ru/) с доступом `login:info` и Redirect URI `https://npfseiqolavotradcxnk.supabase.co/auth/v1/callback`.
-2. Откройте терминал в корне проекта и запустите `node scripts/connect-yandex.mjs` (Node.js 22+). Введите Supabase Personal Access Token, затем Client ID и Client Secret Яндекса. Скрипт скрывает ввод. [Создать токен Supabase](https://supabase.com/dashboard/account/tokens).
+2. На macOS откройте `scripts/connect-yandex.command` из рабочей копии. На других системах запустите из корня проекта `node scripts/connect-yandex.mjs` (Node.js 22+). Введите Supabase Personal Access Token, затем Client ID и Client Secret Яндекса. Скрипт скрывает ввод. [Создать токен Supabase](https://supabase.com/dashboard/account/tokens).
 3. Проверьте вход на опубликованном сайте. Скрипт ожидает активную функцию `yandex-oauth` с отключённой проверкой JWT на шлюзе. Он сохраняет прежние Redirect URLs и добавляет точные адреса Pages и Vite. После частичного сбоя повторите запуск с теми же данными.
 
 Для токена с ограниченными правами выберите только проект Wishly. Нужны `auth_config_read`, `auth_config_write`, `project_admin_write`, `edge_functions_read`, `edge_functions_secrets_write`, `api_gateway_keys_read` и `api_gateway_keys_secret_read`. Ключ для Auth Admin скрипт получает из Management API и держит в памяти. [Права токенов Supabase](https://supabase.com/docs/guides/platform/personal-access-tokens).

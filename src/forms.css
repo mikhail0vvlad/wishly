@@ -3,7 +3,7 @@
   --wish-border: #8f9c91;
   --wish-danger: #a1283a;
   --wish-hover: var(--wish-soft);
-  font: 400 15px/1.5 system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  font: 400 15px/1.5 'Inter Variable', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
 .wish-app[data-theme="dark"] {
