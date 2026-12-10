@@ -100,8 +100,24 @@ body { margin: 0; }
 .wish-board__toolbar .wish-primary { margin-inline-start: auto; }
 
 .wish-sort {
+  display: grid;
+  position: relative;
   max-width: 100%;
+}
+
+.wish-sort select {
+  width: 100%;
+  appearance: none;
+  padding-inline-end: 2.5rem;
   color-scheme: light;
+}
+
+.wish-sort svg {
+  position: absolute;
+  inset-inline-end: .875rem;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
 }
 
 .wish-grid {

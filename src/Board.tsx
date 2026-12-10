@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { ArrowUpRight, Plus, Share2 } from 'lucide-react'
+import { ArrowUpRight, ChevronDown, Plus, Share2 } from 'lucide-react'
 import { httpUrl } from './forms'
 import type { Gift, Reservation, Wishlist } from './model'
 import './board.css'
@@ -134,9 +134,12 @@ export function Board({
           {(gifts.length > 1 || owner) && (
             <div className="wish-board__toolbar">
               {gifts.length > 1 && (
-                <select className="wish-control wish-sort" aria-label="Сортировка" value={sort} onChange={(event) => setSort(event.target.value)}>
-                  {sortOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                </select>
+                <div className="wish-sort">
+                  <select className="wish-control" aria-label="Сортировка" value={sort} onChange={(event) => setSort(event.target.value)}>
+                    {sortOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                  </select>
+                  <ChevronDown size={16} aria-hidden="true" />
+                </div>
               )}
               {owner && (
                 <button type="button" className="wish-control wish-primary" onClick={onAdd} disabled={busy}>
