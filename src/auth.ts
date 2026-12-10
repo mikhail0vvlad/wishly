@@ -56,6 +56,10 @@ export async function session(): Promise<SessionInfo | null> {
 
 export async function login(): Promise<void> {
   if (!client) throw new Error('Вход через Яндекс ID не настроен.')
+  const status = await fetch(url + '/functions/v1/yandex-oauth/status', { signal: AbortSignal.timeout(8000) })
+  if (!status.ok || !(await status.json()).configured) {
+    throw new Error('Вход через Яндекс ID пока не подключён. Вы можете открыть демо-кабинет.')
+  }
   const redirect = new URL(window.location.href)
   redirect.hash = ''
   redirect.search = ''

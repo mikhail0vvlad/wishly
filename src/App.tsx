@@ -284,8 +284,13 @@ export default function App() {
 
   function reserve(gift: Gift, cancel: boolean) {
     void act(async () => {
-      if (cancel) await source.cancel(gift.id)
-      else await source.reserve(gift.id)
+      try {
+        if (cancel) await source.cancel(gift.id)
+        else await source.reserve(gift.id)
+      } catch (error) {
+        refresh()
+        throw error
+      }
       const statuses = await source.reservations(gift.wishlist_id)
       setResult((previous) => previous?.key === key && previous.kind === 'ready'
         ? { ...previous, data: { ...previous.data, statuses } }
@@ -305,16 +310,7 @@ export default function App() {
   const detailsGift = overlay?.type === 'gift' ? data?.gifts.find((gift) => gift.id === overlay.id) : undefined
 
   return (
-    <div
-      className="wish-app"
-      data-theme={dark ? 'dark' : 'light'}
-      onClick={(event) => {
-        if (event.target instanceof Element && event.target.closest('a[href="#wish-main"]')) {
-          event.preventDefault()
-          document.getElementById('wish-main')?.scrollIntoView()
-        }
-      }}
-    >
+    <div className="wish-app" data-theme={dark ? 'dark' : 'light'}>
       {previewing && data && (
         <div className="wish-preview-bar">
           <span>{data.list.is_public ? 'Предпросмотр для гостей' : 'Гости не могут открыть закрытый список.'}</span>
