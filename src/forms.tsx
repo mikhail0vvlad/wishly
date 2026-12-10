@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ClipboardEvent, FormEvent, ReactNode } from 'react'
 import type { Gift, GiftInput, ListInput, Wishlist } from './model'
+import { Cat } from './Cat'
 import { lookupProduct } from './metadata'
 import './forms.css'
 
@@ -61,7 +62,7 @@ export function Dialog({ title, children, onClose, sidebar = false }: {
 }
 
 export function FormError({ message }: { message: string }) {
-  return message ? <p className="wish-error" role="alert">{message}</p> : null
+  return message ? <p className="wish-error" role="alert"><Cat mood="confused" /> {message}</p> : null
 }
 
 type FormProps = { busy: boolean; error: string; onCancel: () => void }
@@ -107,7 +108,7 @@ export function GiftForm({ gift, busy, error, onCancel, onSave }: FormProps & {
   const priceRef = useRef<HTMLInputElement>(null)
   const imageUrlRef = useRef<HTMLInputElement>(null)
   const lookupRequest = useRef(0)
-  const [lookupStatus, setLookupStatus] = useState('')
+  const [lookupStatus, setLookupStatus] = useState<{ text: string; mood?: 'typing' | 'confused' }>()
 
   async function fillFromLink(event: ClipboardEvent<HTMLTextAreaElement>) {
     const pasted = event.clipboardData.getData('text').trim()
@@ -129,13 +130,13 @@ export function GiftForm({ gift, busy, error, onCancel, onSave }: FormProps & {
     )
     linksField.setCustomValidity('')
     const request = ++lookupRequest.current
-    setLookupStatus('Ищем данные по ссылке…')
+    setLookupStatus({ text: 'Ищем данные по ссылке…', mood: 'typing' })
 
     try {
       const product = await lookupProduct(url)
       if (request !== lookupRequest.current || !linksField.isConnected) return
       if (!linksField.value.split(/\r?\n/).some((link) => httpUrl(link.trim()) === url)) {
-        setLookupStatus('')
+        setLookupStatus(undefined)
         return
       }
 
@@ -157,10 +158,10 @@ export function GiftForm({ gift, busy, error, onCancel, onSave }: FormProps & {
         imageUrl.value = foundImage
         filled = true
       }
-      setLookupStatus(filled ? 'Проверьте заполненные данные.' : 'Можно заполнить данные вручную.')
+      setLookupStatus({ text: filled ? 'Проверьте заполненные данные.' : 'Можно заполнить данные вручную.' })
     } catch {
       if (request === lookupRequest.current && linksField.isConnected) {
-        setLookupStatus('Не удалось получить данные. Заполните их вручную.')
+        setLookupStatus({ text: 'Не удалось получить данные. Заполните их вручную.', mood: 'confused' })
       }
     }
   }
@@ -199,13 +200,13 @@ export function GiftForm({ gift, busy, error, onCancel, onSave }: FormProps & {
             defaultValue={gift?.links.join('\n')}
             onChange={(event) => {
               event.currentTarget.setCustomValidity('')
-              setLookupStatus('')
+              setLookupStatus(undefined)
             }}
             onPaste={(event) => void fillFromLink(event)}
           />
         </label>
         <p className="wish-form-hint" role="status">
-          {lookupStatus || 'Вставьте ссылку на товар для автозаполнения. Несколько ссылок можно указать по одной на строку.'}
+          {lookupStatus?.mood && <Cat mood={lookupStatus.mood} />} {lookupStatus?.text || 'Вставьте ссылку на товар для автозаполнения. Несколько ссылок можно указать по одной на строку.'}
         </p>
         <label>Название<input ref={titleRef} name="title" defaultValue={gift?.title} required /></label>
         <label>Цена, ₽<input ref={priceRef} name="price" type="number" inputMode="decimal" min="0" step="0.01" defaultValue={gift?.price ?? ''} /></label>

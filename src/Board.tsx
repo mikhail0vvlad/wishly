@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import { ArrowUpRight, ChevronDown, Plus, Share2 } from 'lucide-react'
+import { Cat } from './Cat'
 import { httpUrl } from './forms'
 import type { Gift, Reservation, Wishlist } from './model'
 import './board.css'
@@ -10,6 +11,9 @@ interface BoardProps {
   statuses: Record<string, Reservation>
   owner: boolean
   busy: boolean
+  dismissing: string[]
+  onDismissed: (id: string) => void
+  onBrandClick: () => void
   onAccount: () => void
   onShare: () => void
   onAdd: () => void
@@ -95,7 +99,7 @@ function GiftCard({ gift, status, owner, busy, onEdit, onDelete, onReserve, onCa
 }
 
 export function Board({
-  list, gifts, statuses, owner, busy,
+  list, gifts, statuses, owner, busy, dismissing, onDismissed, onBrandClick,
   onAccount, onShare, onAdd, onEditList, onEdit, onDelete, onReserve, onCancelReservation,
 }: BoardProps) {
   const [sort, setSort] = useState('added')
@@ -106,7 +110,7 @@ export function Board({
     <div className="wish-board">
       <header className="wish-header">
         <div className="wish-shell wish-header__inner">
-          <a className="wish-brand" href="#/">Wishly</a>
+          <a className="wish-brand" href="#/" onClick={onBrandClick}>Wishly</a>
           <button type="button" className="wish-control" onClick={onAccount} disabled={busy}>Мои списки</button>
         </div>
       </header>
@@ -151,13 +155,22 @@ export function Board({
 
           {sortedGifts.length > 0 ? (
             <div className="wish-grid">
-              {sortedGifts.map((gift) => (
-                <GiftCard key={gift.id} gift={gift} status={statuses[gift.id] ?? 'available'} owner={owner} busy={busy}
+              {sortedGifts.map((gift) => {
+                const card = <GiftCard key={gift.id} gift={gift} status={statuses[gift.id] ?? 'available'} owner={owner} busy={busy}
                   onEdit={onEdit} onDelete={onDelete} onReserve={onReserve} onCancelReservation={onCancelReservation} />
-              ))}
+                if (!dismissing.includes(gift.id)) return card
+                return <div key={gift.id} className="cat-dismiss" inert ref={node => {
+                  if (!node) return
+                  let active = true
+                  Promise.allSettled(node.getAnimations().map(animation => animation.finished)).then(() => {
+                    if (active) onDismissed(gift.id)
+                  })
+                  return () => { active = false }
+                }}>{card}<Cat mood="paw" /></div>
+              })}
             </div>
           ) : (
-            <p className="wish-empty">Список пока пуст</p>
+            <p className="wish-empty"><Cat mood="sad" /><br />Список пока пуст</p>
           )}
         </section>
       </main>

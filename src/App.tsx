@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { Cat } from './Cat'
+import './cats.css'
 import { Board } from './Board'
 import { Dialog, FormError, GiftForm, httpUrl, ListForm } from './forms'
 import { importWishlist } from './import'
@@ -15,7 +17,7 @@ type Screen =
   | { kind: 'booked'; bookings: MyReservation[] }
   | { kind: 'import'; token: string }
   | { kind: 'list'; list: Wishlist; gifts: Gift[]; statuses: Record<string, Reservation> }
-  | { kind: 'unavailable' }
+  | { kind: 'unavailable' | 'not-found' }
 type Page = Screen & { session: SessionInfo | null }
 type Overlay =
   | { kind: 'list'; list?: Wishlist }
@@ -36,7 +38,8 @@ async function load(route: string): Promise<Page> {
   const token = /^#\/import\/([a-zA-Z0-9_-]+)$/.exec(route)?.[1]
   if (token) return { kind: 'import', session, token }
   const id = /^#\/list\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/i.exec(route)?.[1]
-  const list = id ? await store.getList(id) : null
+  if (!id) return { kind: 'not-found', session }
+  const list = await store.getList(id)
   if (!list) return { kind: 'unavailable', session }
   const [gifts, statuses] = await Promise.all([
     store.gifts(list.id),
@@ -45,21 +48,47 @@ async function load(route: string): Promise<Page> {
   return { kind: 'list', session, list, gifts, statuses }
 }
 
+// Vite serves this module from src/ in development and assets/ in a build.
+const appRoot = new URL('..', new URL(import.meta.url))
+function currentRoute() {
+  const path = window.location.pathname
+  if (path !== appRoot.pathname && path !== appRoot.pathname + 'index.html') return '#/404'
+  return window.location.hash || home
+}
+
 export default function App() {
-  const [route, setRoute] = useState(window.location.hash || home)
+  const taps = useRef({ count: 0, last: 0 })
+  const [secret, setSecret] = useState(0)
+  function tapBrand() {
+    const now = performance.now()
+    const count = now - taps.current.last <= 1000 ? taps.current.count + 1 : 1
+    taps.current = { count: count % 5, last: now }
+    if (count < 5) return
+    setSecret(value => value + 1)
+  }
   useEffect(() => {
-    const changed = () => setRoute(window.location.hash || home)
+    if (!secret) return
+    const timer = window.setTimeout(() => setSecret(0), 3500)
+    return () => window.clearTimeout(timer)
+  }, [secret])
+  const [route, setRoute] = useState(currentRoute)
+  useEffect(() => {
+    const changed = () => setRoute(currentRoute())
     window.addEventListener('hashchange', changed)
     return () => window.removeEventListener('hashchange', changed)
   }, [])
-  return <ScreenView key={route} route={route} />
+  return <>
+    <ScreenView key={route} route={route} onBrandClick={tapBrand} />
+    {secret > 0 && <div className="wish-toast" role="status"><Cat key={secret} mood="secret" /> <span>Мяу!<br /><a className="wish-cat-credit" href="https://t.me/addstickers/hangout_chat_by_fStikBot" target="_blank" rel="noreferrer">Стикерпак</a></span></div>}
+  </>
 }
 
-function ScreenView({ route }: { route: string }) {
+function ScreenView({ route, onBrandClick }: { route: string; onBrandClick: () => void }) {
   const [page, setPage] = useState<Page>()
   const [failure, setFailure] = useState('')
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState<{ text: string; mood?: 'dance' | 'copied' }>()
+  const [dismissing, setDismissing] = useState<string[]>([])
   const [version, setVersion] = useState(0)
   const [busy, setBusy] = useState(false)
   const [overlay, setOverlay] = useState<Overlay>()
@@ -79,7 +108,7 @@ function ScreenView({ route }: { route: string }) {
       const gift = next.gifts.find(g => next.list.id + '/' + g.id === pending)
       if (!gift || next.list.owner_id === next.session.id) return
       if (next.statuses[gift.id] === 'available') setOverlay({ kind: 'reserve', gift })
-      else if (next.statuses[gift.id] === 'taken') setNotice('Этот подарок уже забронирован.')
+      else if (next.statuses[gift.id] === 'taken') setNotice({ text: 'Этот подарок уже забронирован.' })
     }).catch(e => { if (active) setFailure(message(e)) })
     return () => { active = false }
   }, [route, version])
@@ -95,7 +124,7 @@ function ScreenView({ route }: { route: string }) {
 
   useEffect(() => {
     if (!notice) return
-    const timer = window.setTimeout(() => setNotice(''), 3500)
+    const timer = window.setTimeout(() => setNotice(undefined), 3500)
     return () => window.clearTimeout(timer)
   }, [notice])
 
@@ -116,7 +145,7 @@ function ScreenView({ route }: { route: string }) {
       try {
         if (cancel) await store.cancel(id)
         else await store.reserve(id)
-        setNotice(cancel ? 'Бронирование отменено' : 'Подарок забронирован')
+        setNotice(cancel ? { text: 'Бронирование отменено' } : { text: 'Подарок забронирован', mood: 'dance' })
       } finally { setOverlay(undefined); refresh() }
     })
   }
@@ -125,7 +154,7 @@ function ScreenView({ route }: { route: string }) {
     const url = new URL(window.location.pathname, window.location.origin)
     url.hash = listLink(list.id)
     void act(async () => {
-      try { await navigator.clipboard.writeText(url.href); setNotice('Ссылка скопирована') }
+      try { await navigator.clipboard.writeText(url.href); setNotice({ text: 'Ссылка скопирована', mood: 'copied' }) }
       catch { show({ kind: 'share', url: url.href }) }
     })
   }
@@ -135,7 +164,12 @@ function ScreenView({ route }: { route: string }) {
 
   return <div className="wish-app">
     {page?.kind === 'list' && !failure ? <Board list={page.list} gifts={page.gifts} statuses={page.statuses}
-      owner={owner} busy={busy} onAccount={() => { window.location.hash = home }}
+      owner={owner} busy={busy} onBrandClick={onBrandClick}
+      dismissing={dismissing} onDismissed={id => {
+        setPage(current => current?.kind === 'list' ? { ...current, gifts: current.gifts.filter(g => g.id !== id) } : current)
+        setDismissing(ids => ids.filter(value => value !== id))
+        refresh()
+      }} onAccount={() => { window.location.hash = home }}
       onShare={() => share(page.list)} onAdd={() => show({ kind: 'gift' })}
       onEditList={() => show({ kind: 'list', list: page.list })}
       onEdit={gift => show({ kind: 'gift', gift })} onDelete={gift => show({ kind: 'remove-gift', gift })}
@@ -143,10 +177,10 @@ function ScreenView({ route }: { route: string }) {
       onCancelReservation={gift => changeBooking(gift.id, true)} />
       : <main className="wish-page-state">
         <nav className="wish-page-nav" aria-label="Навигация">
-          <a className="wish-brand" href={home}>Wishly</a>
+          <a className="wish-brand" href={new URL(home, appRoot).href} onClick={onBrandClick}>Wishly</a>
           <div className="wish-nav-links">
-            {page?.kind !== 'home' && <a href={home}>Мои списки</a>}
-            {page?.session && page.kind !== 'booked' && <a href={booked}>Мои бронирования</a>}
+            {page?.kind !== 'home' && <a href={new URL(home, appRoot).href}>Мои списки</a>}
+            {page?.session && page.kind !== 'booked' && <a href={new URL(booked, appRoot).href}>Мои бронирования</a>}
             {page?.session && <button className="wish-control" disabled={busy} onClick={() => void act(async () => {
               await store.logout(); setPage(undefined); window.location.hash = home; refresh()
             })}>Выйти</button>}
@@ -176,7 +210,8 @@ function ScreenView({ route }: { route: string }) {
               const id = await importWishlist(page.token)
               window.location.replace(listLink(id))
             })}>Добавить в мои списки</button> : loginButton}
-          </> : <><h1>Список недоступен</h1><p>Проверьте ссылку или войдите в аккаунт владельца.</p>{!page.session && loginButton}</>}
+          </> : page.kind === 'not-found' ? <><Cat mood="confused" /><h1>404 — Страница не найдена</h1><a href={new URL(home, appRoot).href}>На главную</a></>
+          : <><Cat mood="confused" /><h1>Список недоступен</h1><p>Проверьте ссылку или войдите в аккаунт владельца.</p>{!page.session && loginButton}</>}
         </section>
       </main>}
     {!overlay && <FormError message={error} />}
@@ -217,14 +252,20 @@ function ScreenView({ route }: { route: string }) {
       <FormError message={error} />
       <div className="wish-actions"><button className="wish-control" disabled={busy} onClick={close}>Отмена</button>
         <button className="wish-control wish-danger" disabled={busy} onClick={() => void act(async () => {
-          if (overlay.kind === 'remove-gift') await store.deleteGift(overlay.gift.id)
-          else { await store.deleteList(overlay.list.id); window.location.hash = home }
+          if (overlay.kind === 'remove-gift') {
+            await store.deleteGift(overlay.gift.id)
+            setDismissing(ids => [...ids, overlay.gift.id])
+            show()
+            return
+          }
+          await store.deleteList(overlay.list.id)
+          window.location.hash = home
           show(); refresh()
         })}>Удалить</button></div>
     </Dialog>}
     {overlay?.kind === 'share' && <Dialog title="Ссылка на список" onClose={close}>
       <label>Скопируйте ссылку<input readOnly value={overlay.url} autoFocus onFocus={e => e.currentTarget.select()} /></label>
     </Dialog>}
-    <div role="status" className={notice ? 'wish-toast' : 'wish-live'}>{notice}</div>
+    <div role="status" className={notice ? 'wish-toast' : 'wish-live'}>{notice?.mood && <Cat key={notice.mood} mood={notice.mood} />} {notice?.text}</div>
   </div>
 }

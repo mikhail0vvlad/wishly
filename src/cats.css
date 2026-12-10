@@ -1,0 +1,76 @@
+.cat {
+  display: inline-block;
+  width: 2.5rem;
+  max-width: 100%;
+  height: auto;
+  vertical-align: middle;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: .45rem;
+  pointer-events: none;
+  transform-origin: 50% 85%;
+}
+
+.cat--sad {
+  width: 5.25rem;
+  margin-bottom: .6rem;
+}
+
+.cat--typing {
+  width: 3.5rem;
+  aspect-ratio: 4 / 3;
+  border-radius: .45rem;
+}
+
+.cat--copied {
+  width: 1.75rem;
+}
+
+.cat--secret {
+  width: 8rem;
+  aspect-ratio: 4 / 3;
+  border-radius: .4rem;
+}
+
+.cat-dismiss {
+  position: relative;
+  display: grid;
+  animation: wish-cat-dismiss 300ms ease-in forwards;
+}
+
+.wish-toast {
+  pointer-events: none;
+}
+
+.wish-toast:has(.cat--secret) {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+}
+
+.wish-cat-credit {
+  pointer-events: auto;
+  color: inherit;
+  font-size: .75rem;
+}
+
+.cat-dismiss .cat--paw {
+  position: absolute;
+  top: .75rem;
+  right: .75rem;
+  z-index: 1;
+  width: 3.5rem;
+  aspect-ratio: auto;
+  border-radius: .45rem;
+}
+
+@keyframes wish-cat-dismiss {
+  0%, 35% { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateX(-1.25rem) rotate(-1deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cat, .cat-dismiss { animation: none; }
+}
+
+.cat-picture { display: contents; }
