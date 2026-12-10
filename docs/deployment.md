@@ -19,3 +19,13 @@
 3. Запустите **Actions → CI and GitHub Pages → Run workflow** для `main`. Vite встраивает эти значения при сборке, поэтому после изменения переменных нужна новая публикация. После неё проверьте вход и открытие публичного списка по ссылке в отдельной сессии браузера.
 
 Переменные `VITE_*` доступны посетителям сайта. Ключи `sb_secret_…`, `service_role` и другие закрытые значения храните в интерфейсе соответствующего провайдера.
+
+## Вход через Яндекс ID
+
+1. Создайте веб-приложение в [Яндекс OAuth](https://oauth.yandex.ru/) с доступом `login:info` и Redirect URI `https://npfseiqolavotradcxnk.supabase.co/auth/v1/callback`.
+2. Откройте терминал в корне проекта и запустите `node scripts/connect-yandex.mjs` (Node.js 22+). Введите Supabase Personal Access Token, затем Client ID и Client Secret Яндекса. Скрипт скрывает ввод. [Создать токен Supabase](https://supabase.com/dashboard/account/tokens).
+3. Проверьте вход на опубликованном сайте. Скрипт ожидает активную функцию `yandex-oauth` с отключённой проверкой JWT на шлюзе. Он сохраняет прежние Redirect URLs и добавляет точные адреса Pages и Vite. После частичного сбоя повторите запуск с теми же данными.
+
+Для токена с ограниченными правами выберите только проект Wishly. Нужны `auth_config_read`, `auth_config_write`, `project_admin_write`, `edge_functions_read`, `edge_functions_secrets_write`, `api_gateway_keys_read` и `api_gateway_keys_secret_read`. Ключ для Auth Admin скрипт получает из Management API и держит в памяти. [Права токенов Supabase](https://supabase.com/docs/guides/platform/personal-access-tokens).
+
+Если API недоступен, откройте [проект Wishly в Supabase](https://supabase.com/dashboard/project/npfseiqolavotradcxnk). В **Edge Functions → Secrets** задайте `YANDEX_CLIENT_ID` и `YANDEX_CLIENT_SECRET`. В **Authentication → Providers** создайте или обновите `custom:yandex` по [настройкам провайдера](auth.md#настройка-владельцем). В **Authentication → URL Configuration** задайте **Site URL** `https://mikhail0vvlad.github.io/wishly/` и добавьте в **Redirect URLs** этот адрес и `http://localhost:5173/`.
