@@ -1,3 +1,4 @@
+import { HolidayWreath } from './HolidayWreath'
 import { useId, useState } from 'react'
 import { ArrowUpRight, ChevronDown, Plus, Share2 } from 'lucide-react'
 import { Cat } from './Cat'
@@ -110,13 +111,14 @@ export function Board({
     <div className="wish-board">
       <header className="wish-header">
         <div className="wish-shell wish-header__inner">
-          <a className="wish-brand" href="#/" onClick={onBrandClick}>Wishly</a>
+          <a className="wish-brand" href="#/" onClick={onBrandClick}><HolidayWreath />Wishly</a>
           <button type="button" className="wish-control" onClick={onAccount} disabled={busy}>Мои списки</button>
         </div>
       </header>
 
       <main className="wish-shell wish-main">
         <div className="wish-board__heading">
+          <span className="wish-baubles" aria-hidden="true"><i /><i /></span>
           <div className="wish-board__title">
             <h1>{list.title}</h1>
             {list.description && <p>{list.description}</p>}

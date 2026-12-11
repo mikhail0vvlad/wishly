@@ -1,9 +1,9 @@
 :root {
-  --wish-bg: #f6f7f2;
-  --wish-surface: #fff;
+  --wish-bg: #faf5e8;
+  --wish-surface: #fffdf7;
   --wish-text: #1b2b23;
   --wish-muted: #526357;
-  --wish-line: #dce1d7;
+  --wish-line: #ded6c4;
   --wish-accent: #1c4937;
   --wish-on-accent: #fff;
   --wish-soft: #e8eee7;
@@ -231,4 +231,124 @@ body { margin: 0; }
   }
 
   .wish-board__toolbar .wish-primary { margin-inline-start: 0; }
+}
+
+/* A laurel ring with cranberry berries beside the wordmark. */
+.wish-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+}
+
+.wish-wreath {
+  position: relative;
+  width: 1.65rem;
+  height: 1.65rem;
+  background: radial-gradient(circle, transparent 47%, #667448 49% 55%, transparent 57%);
+}
+.wish-wreath i { position: absolute; inset: 0; }
+.wish-wreath i::before,
+.wish-wreath i::after {
+  content: '';
+  position: absolute;
+  top: 0; left: 44%;
+  width: 19%; height: 31%;
+  border-radius: 0 90% 0 90%;
+  background: #327058;
+  transform: rotate(12deg);
+}
+.wish-wreath i::after {
+  top: 13%; left: 47%;
+  transform: rotate(65deg);
+  background: #82945d;
+}
+.wish-wreath::after {
+  content: '';
+  position: absolute;
+  left: 25%; bottom: 8%;
+  width: 4px; height: 4px;
+  border-radius: 50%;
+  background: #a12e38;
+  box-shadow: 4px 1px #be4952, 1px -3px #8f2836, 14px -13px #a43543;
+}
+
+.wish-header, .wish-page-nav { position: relative; }
+.wish-header::after, .wish-page-nav::after {
+  content: '';
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 19px;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 3px 4px at 48px 12px, #fff4bb 35%, #e8ad41 83%, transparent),
+    radial-gradient(circle 8px at 48px 12px, #ffd98399, transparent),
+    radial-gradient(ellipse 2.5px 3.5px at 12px 7px, #ffe2a1 40%, #d89c38 82%, transparent),
+    radial-gradient(ellipse 59px 23px at 48px -13px, transparent 95%, #797852 98%, transparent 100%);
+  background-size: 96px 19px;
+}
+
+.wish-board__heading {
+  position: relative;
+  display: grid;
+  align-content: center;
+  justify-content: stretch;
+  gap: 1rem;
+  min-height: 12rem;
+  padding: clamp(1.3rem, 3.5vw, 3rem);
+  padding-inline-end: clamp(7rem, 22vw, 17rem);
+  color: #fff8df;
+  border-radius: .85rem;
+  outline: 1px solid #c9b57a88;
+  outline-offset: -7px;
+  background: radial-gradient(ellipse at 70% 0%, #335e47, transparent 75%), #193f32;
+}
+.wish-board__title p { color: #eee8d1; }
+
+.wish-baubles {
+  position: absolute;
+  top: 0; right: 6%;
+  width: clamp(6rem, 14vw, 11rem);
+  height: 100%;
+  pointer-events: none;
+}
+.wish-baubles i {
+  --glass: radial-gradient(circle at 30% 23%, #ffe1ce, transparent 14%),
+    radial-gradient(circle at 35% 36%, #e98179, #b94350 45%, #832b3c 73%, #cc6e67);
+  position: absolute;
+  top: 3.2rem; left: 0;
+  width: 49%; aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--glass);
+  box-shadow: inset 0 -2px 3px #35170433, 2px 4px 6px #12281c33;
+}
+.wish-baubles i + i {
+  --glass: radial-gradient(circle at 30% 20%, #fff8df, transparent 15%),
+    repeating-conic-gradient(from 6deg at 50% -60%, transparent 0 6deg, #93560e22 7deg 9deg),
+    radial-gradient(circle at 37% 34%, #ffe7a9, #dbad57 55%, #a97836 80%, #edc785);
+  top: 5.2rem; left: 60%; width: 38%;
+}
+.wish-baubles i::before {
+  content: '';
+  position: absolute;
+  bottom: 100%; left: 50%;
+  width: 1px; height: 3.2rem;
+  background: #c9b57a;
+}
+.wish-baubles i + i::before { height: 5.2rem; }
+.wish-baubles i::after {
+  content: '';
+  position: absolute;
+  bottom: 96%; left: 38%;
+  width: 24%; height: 9%;
+  border-radius: 2px 2px 0 0;
+  background: repeating-linear-gradient(90deg, #c59a53 0 2px, #eed599 3px 4px);
+}
+
+@media (max-width: 40rem) {
+  .wish-board__heading { padding-inline-end: 1.3rem; }
+  .wish-board__title { padding-inline-end: 2.7rem; }
+  .wish-baubles { right: 1rem; width: 2.35rem; }
+  .wish-baubles i { top: 1.5rem; width: 100%; }
+  .wish-baubles i::before { height: 1.5rem; }
+  .wish-baubles i + i { display: none; }
 }

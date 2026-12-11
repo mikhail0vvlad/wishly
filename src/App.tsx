@@ -1,3 +1,4 @@
+import { HolidayWreath } from './HolidayWreath'
 import { useEffect, useRef, useState } from 'react'
 import { Cat } from './Cat'
 import './cats.css'
@@ -177,7 +178,7 @@ function ScreenView({ route, onBrandClick }: { route: string; onBrandClick: () =
       onCancelReservation={gift => changeBooking(gift.id, true)} />
       : <main className="wish-page-state">
         <nav className="wish-page-nav" aria-label="Навигация">
-          <a className="wish-brand" href={new URL(home, appRoot).href} onClick={onBrandClick}>Wishly</a>
+          <a className="wish-brand" href={new URL(home, appRoot).href} onClick={onBrandClick}><HolidayWreath />Wishly</a>
           <div className="wish-nav-links">
             {page?.kind !== 'home' && <a href={new URL(home, appRoot).href}>Мои списки</a>}
             {page?.session && page.kind !== 'booked' && <a href={new URL(booked, appRoot).href}>Мои бронирования</a>}
