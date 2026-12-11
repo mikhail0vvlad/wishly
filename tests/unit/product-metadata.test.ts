@@ -127,8 +127,25 @@ describe('product-metadata', () => {
     expect(await (await setup(() => html(body)).lookup(url)).json()).toEqual(productData)
   })
 
+  it('reads an Ozon share preview after a same-product __rr redirect', async () => {
+    const link = 'https://www.ozon.ru/product/249284541/?__rr=1'
+    const photo = 'https://ir-20.ozone.ru/s3/multimedia-1-z/wc1000/13539741659.jpg'
+    const merchant = vi.fn<() => Response>()
+      .mockImplementationOnce(() => redirect('?__rr=2'))
+      .mockImplementationOnce(() => html(`<meta property="og:image" content="${photo}">`))
+    const { lookup, fetcher } = setup(merchant)
+    expect(await (await lookup(link)).json()).toEqual({ image_url: photo })
+    expect(String(fetcher.mock.calls[2][0])).toBe(link.replace('__rr=1', '__rr=2'))
+  })
+
   it('uses the exact SKU when product link fields are absent', async () => {
     const body = jsonLd([{ ...product, url: undefined, sku: 77777 }, { ...product, url: undefined, sku: '12345' }])
+    expect(await (await setup(() => html(body)).lookup()).json()).toEqual(productData)
+  })
+
+  it('uses the matching page image when the product has no photo', async () => {
+    const body = jsonLd({ ...product, image: undefined }) +
+      `<meta property="og:url" content="${page}"><meta property="og:image" content="${product.image}">`
     expect(await (await setup(() => html(body)).lookup()).json()).toEqual(productData)
   })
 

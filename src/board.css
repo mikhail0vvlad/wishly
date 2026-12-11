@@ -140,7 +140,7 @@ body { margin: 0; }
   position: relative;
   display: grid;
   place-items: center;
-  aspect-ratio: 4 / 3;
+  height: 8rem;
   color: var(--wish-muted);
   background: var(--wish-media);
 }
@@ -150,7 +150,7 @@ body { margin: 0; }
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .wish-card__body {

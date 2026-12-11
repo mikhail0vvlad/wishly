@@ -51,3 +51,23 @@ test('после закрытия списка старая ссылка нед�
     await expect(guestPage.getByRole('article')).toHaveCount(0)
   } finally { await guestPage.close() }
 })
+
+test('фото из ссылки видно при редактировании и в сохранённой карточке', async ({ page }) => {
+  await testBackend().use(page, owner)
+  const photo = 'https://ir.ozone.ru/cup.svg'
+  await page.route('**/functions/v1/product-metadata', route => route.fulfill({ json: { image_url: photo } }))
+  await page.route(photo, route => route.fulfill({
+    contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"/>',
+  }))
+  await page.goto('./' + boardRoute)
+  const card = page.getByRole('article', { name: 'Термокружка', exact: true })
+  await card.getByRole('button', { name: 'Редактировать' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Ссылки на магазины').fill('https://www.ozon.ru/product/cup-12345/')
+  await dialog.getByRole('button', { name: 'Найти фото по ссылкам' }).click()
+  await expect(dialog.getByAltText('Предпросмотр фото товара')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Сохранить', exact: true }).click()
+  await expect(card.locator('img')).toHaveAttribute('src', photo)
+  await page.reload()
+  await expect(card.locator('img')).toHaveJSProperty('naturalWidth', 100)
+})

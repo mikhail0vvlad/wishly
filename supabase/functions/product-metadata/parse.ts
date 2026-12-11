@@ -131,7 +131,20 @@ export function parseProduct(html: string, page: ProductPage): ProductMetadata {
 
   if (linkedProducts.length > 1) return {}
   const product = linkedProducts[0]
-  if (product) return metadata(product.name, product.image, offerPrice(product, page), page.url)
+  if (product) {
+    const result = metadata(product.name, product.image, offerPrice(product, page), page.url)
+    if (!result.image_url && matches(og.get('og:url'), page)) {
+      const photo = productImage(og.get('og:image'), page.url)
+      if (photo) result.image_url = photo
+    }
+    return result
+  }
+  // Only accept its product CDN and reject an explicitly different page.
+  if (page.url.hostname.endsWith('ozon.ru') && (!og.has('og:url') || matches(og.get('og:url'), page))) {
+    const photo = productImage(og.get('og:image'), page.url)
+    if (photo && /^https:\/\/ir(?:-\d+)?\.ozone\.ru\/s3\/multimedia[-/]/i.test(photo)
+        && (!og.has('og:url') || og.get('og:type') !== 'product')) return { image_url: photo }
+  }
   if (og.get('og:type') !== 'product' || !matches(og.get('og:url'), page)) return {}
   return metadata(
     og.get('og:title'), og.get('og:image'),

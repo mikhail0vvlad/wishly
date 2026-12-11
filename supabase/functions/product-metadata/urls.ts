@@ -31,8 +31,11 @@ export function productPage(input: unknown, base?: URL): ProductPage | undefined
     const article = route.exec(url.pathname)?.[1]?.toLowerCase()
     if (!article) continue
     // Unknown query parameters can select a different SKU or seller.
+    const retry = shop.hosts[0] === 'ozon.ru' ? url.searchParams.get('__rr') : null
+    if (retry && /^\d{1,2}$/.test(retry)) url.searchParams.delete('__rr')
     if ([...url.searchParams.keys()].some(param => !tracking.test(param))) return
     url.search = ''
+    if (retry) url.searchParams.set('__rr', retry)
     url.hash = ''
     return { url, article, key: shop.hosts[0] + ':' + route.source + ':' + article }
   }

@@ -55,7 +55,7 @@ function GiftCard({ gift, status, owner, busy, onEdit, onDelete, onReserve, onCa
     <article className="wish-card" aria-labelledby={titleId}>
       {image && image !== failedImage && (
         <div className="wish-card__image">
-          <img src={image} alt="" loading="lazy" decoding="async" onError={() => setFailedImage(image)} />
+          <img src={image} alt="" referrerPolicy="no-referrer" loading="lazy" decoding="async" onError={() => setFailedImage(image)} />
         </div>
       )}
       <div className="wish-card__body">

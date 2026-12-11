@@ -107,6 +107,9 @@ export function GiftForm({ gift, busy, error, onCancel, onSave }: FormProps & {
   const titleRef = useRef<HTMLInputElement>(null)
   const priceRef = useRef<HTMLInputElement>(null)
   const imageUrlRef = useRef<HTMLInputElement>(null)
+  const [preview, setPreview] = useState(gift?.image_url ?? '')
+  const [failedPreview, setFailedPreview] = useState('')
+  const [hasFile, setHasFile] = useState(false)
   const lookupRequest = useRef(0)
   const [lookupStatus, setLookupStatus] = useState<{ text: string; mood?: 'typing' | 'confused' }>()
 
@@ -156,6 +159,7 @@ export function GiftForm({ gift, busy, error, onCancel, onSave }: FormProps & {
       }
       if (imageUrl && !imageUrl.value.trim() && foundImage) {
         imageUrl.value = foundImage
+        setPreview(foundImage)
         filled = true
       }
       setLookupStatus({ text: filled ? 'Проверьте заполненные данные.' : 'Можно заполнить данные вручную.' })
@@ -164,6 +168,27 @@ export function GiftForm({ gift, busy, error, onCancel, onSave }: FormProps & {
         setLookupStatus({ text: 'Не удалось получить данные. Заполните их вручную.', mood: 'confused' })
       }
     }
+  }
+
+  async function findPhoto() {
+    const field = linksRef.current
+    const image = imageUrlRef.current
+    if (!field || !image) return
+    const request = ++lookupRequest.current
+    setLookupStatus({ text: 'Ищем фото товара…', mood: 'typing' })
+    for (const link of new Set(field.value.split(/\r?\n/).map(value => value.trim()).filter(Boolean))) {
+      const product = await lookupProduct(link)
+      if (!field.isConnected || request !== lookupRequest.current) return
+      const photo = product.image_url && httpUrl(product.image_url)
+      if (photo && !image.value.trim()) {
+        image.value = photo
+        setPreview(photo)
+        setFailedPreview('')
+        setLookupStatus({ text: 'Фото найдено. Проверьте его перед сохранением.' })
+        return
+      }
+    }
+    setLookupStatus({ text: 'Фото по этим ссылкам не найдено. Можно загрузить своё.' })
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -200,6 +225,7 @@ export function GiftForm({ gift, busy, error, onCancel, onSave }: FormProps & {
             defaultValue={gift?.links.join('\n')}
             onChange={(event) => {
               event.currentTarget.setCustomValidity('')
+              ++lookupRequest.current
               setLookupStatus(undefined)
             }}
             onPaste={(event) => void fillFromLink(event)}
@@ -211,8 +237,22 @@ export function GiftForm({ gift, busy, error, onCancel, onSave }: FormProps & {
         <label>Название<input ref={titleRef} name="title" defaultValue={gift?.title} required /></label>
         <label>Цена, ₽<input ref={priceRef} name="price" type="number" inputMode="decimal" min="0" step="0.01" defaultValue={gift?.price ?? ''} /></label>
         <label>Комментарий <textarea name="comments" rows={2} defaultValue={gift?.comments} /></label>
-        <label>Фото<input name="image" type="file" accept="image/jpeg,image/png,image/webp" /></label>
-        <label>Или ссылка на фото<input ref={imageUrlRef} name="image_url" inputMode="url" defaultValue={gift?.image_url} /></label>
+        <label>Фото<input name="image" type="file" onChange={event => setHasFile(Boolean(event.target.files?.length))} accept="image/jpeg,image/png,image/webp" /></label>
+        <label>Или ссылка на фото<input ref={imageUrlRef} name="image_url" inputMode="url" defaultValue={gift?.image_url} onChange={event => {
+          ++lookupRequest.current
+          setLookupStatus(undefined)
+          setPreview(event.target.value.trim())
+        }} /></label>
+        {!hasFile && !preview && (
+          <button type="button" className="wish-control" disabled={lookupStatus?.mood === 'typing'} onClick={() => void findPhoto()}>
+            Найти фото по ссылкам
+          </button>
+        )}
+        {!hasFile && preview && httpUrl(preview) && (
+          preview === failedPreview ? <p className="wish-form-hint">Не удалось показать фото.</p> :
+          <img className="wish-photo-preview" src={preview} alt="Предпросмотр фото товара"
+            referrerPolicy="no-referrer" onError={() => setFailedPreview(preview)} />
+        )}
       </fieldset>
       <FormError message={error} />
       <div className="wish-actions">
